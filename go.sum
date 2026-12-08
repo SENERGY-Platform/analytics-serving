@@ -11,8 +11,8 @@ github.com/KyleBanks/depth v1.2.1/go.mod h1:jzSb9d0L43HxTQfT+oSA1EEp2q+ne2uh6Xge
 github.com/Microsoft/go-winio v0.6.4 h1:kJF2pamtYCWXf0xAT8sAkwKC0pMl2HYBrRPHAqyUc+g=
 github.com/Microsoft/go-winio v0.6.4/go.mod h1:1xl5JXG4ze/m74GH6Dc4Mwxfc3VL5siRVQjIAlHH07U=
 github.com/PuerkitoBio/goquery v1.5.1/go.mod h1:GsLWisAFVj4WgDibEWF4pvYnkVQBpKBKeU+7zCJoLcc=
-github.com/SENERGY-Platform/analytics-pipeline v0.4.5 h1:c1957BAagxpl9wmWfx4FDea6HYKnfmSwq3PQ22+hRBA=
-github.com/SENERGY-Platform/analytics-pipeline v0.4.5/go.mod h1:5RiqDqXQqaKOLFOyYt7CZM2Ylb/e2Erd7dPHP0hWHnQ=
+github.com/SENERGY-Platform/analytics-pipeline v0.4.11 h1:qY4/ndDZDceDkfSaEZQXaxIHwGFvro2BbQuhp+6fygA=
+github.com/SENERGY-Platform/analytics-pipeline v0.4.11/go.mod h1:5RiqDqXQqaKOLFOyYt7CZM2Ylb/e2Erd7dPHP0hWHnQ=
 github.com/SENERGY-Platform/api-docs-provider/lib/client v0.0.3 h1:KutSt9QOpNZGXWfuDB/fy71QBcWiZPvM+UPmJ/YXdDc=
 github.com/SENERGY-Platform/api-docs-provider/lib/client v0.0.3/go.mod h1:SMw5L+EtnuzDkunSYmRbIjLdwB5tEv9/iZ7akt87gIQ=
 github.com/SENERGY-Platform/api-docs-provider/lib/models v0.0.3 h1:bQVD6bTN2EKupprDkWLz1IGuUHayzzlnFKsFgViSlAo=
@@ -33,8 +33,8 @@ github.com/SENERGY-Platform/go-service-base/struct-logger v0.8.2 h1:E7NCS1SLDD2K
 github.com/SENERGY-Platform/go-service-base/struct-logger v0.8.2/go.mod h1:kvsSQEb3MU78D+Sepf39nTmLcIJiO4FeFwlcdYZ/PyU=
 github.com/SENERGY-Platform/go-service-base/util v1.1.0 h1:dsfWSfv+k0xr1kgasjIfw1UrvYL2G4QUmMvEwwNJi7c=
 github.com/SENERGY-Platform/go-service-base/util v1.1.0/go.mod h1:/gs/BaaSNwC+jbjsSgWDPoeMhfq8uJsf0WVQtyjP+wM=
-github.com/SENERGY-Platform/permissions-v2 v1.2.1 h1:lwVZNQuFrlqOHDLINYHU5Jo/vy1IUJK19J2L8qJ366M=
-github.com/SENERGY-Platform/permissions-v2 v1.2.1/go.mod h1:w+dan5zqy4/Qtp2kjXqf7djHBE/1WT5TIhXTnqsYpMM=
+github.com/SENERGY-Platform/permissions-v2 v1.2.2 h1:QxhWz7yblwDVXVwI0mU45znGH0vs/14YqBmkv3wE1+8=
+github.com/SENERGY-Platform/permissions-v2 v1.2.2/go.mod h1:w+dan5zqy4/Qtp2kjXqf7djHBE/1WT5TIhXTnqsYpMM=
 github.com/SENERGY-Platform/service-commons v0.0.0-20261201094949-965e4db3037c h1:96HXemZ0m3akf87CDP3xaBUGRqgD/FnTJSYkNPn93M4=
 github.com/SENERGY-Platform/service-commons v0.0.0-20261201094949-965e4db3037c/go.mod h1:dASBk5BzLBrjcR5pG2+x6jihClnOH+BFKt5IAAgnLQo=
 github.com/andybalholm/cascadia v1.1.0/go.mod h1:GsXiBklL0woXo1j/WYWtSYYC4ouU9PqHO0sqidkEA4Y=
