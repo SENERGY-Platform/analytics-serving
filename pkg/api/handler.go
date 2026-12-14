@@ -41,7 +41,7 @@ import (
 // @Success	201 {object} lib.Instance "export"
 // @Failure	400 {object} map[string]map[string][]string "error data"
 // @Failure	403 {string} string "no access to the source"
-// @Failure	500
+// @Failure	500 {string} string "the step that failed, e.g. could not start the export"
 // @Router /instance [post]
 func postNewServingInstance(serv *service.Serving) (string, string, gin.HandlerFunc) {
 	return http.MethodPost, "/instance", func(c *gin.Context) {
@@ -82,8 +82,8 @@ func postNewServingInstance(serv *service.Serving) (string, string, gin.HandlerF
 // @Param request body lib.ServingRequest true "request data"
 // @Success	200 {object} lib.Instance "export"
 // @Failure	400 {object} map[string]map[string][]string "error data"
-// @Failure	403 {string} string "no access to the source"
-// @Failure	500
+// @Failure	403 {string} string "no access to the source, or no write access to the export"
+// @Failure	500 {string} string "the step that failed, e.g. could not start the export again after the update, the previous export is removed"
 // @Router /instance/{id} [put]
 func putNewServingInstance(serv *service.Serving) (string, string, gin.HandlerFunc) {
 	return http.MethodPut, "/instance/:id", func(c *gin.Context) {
@@ -496,7 +496,8 @@ func respondQueryError(c *gin.Context, errs []error) bool {
 }
 
 // respondInstanceError answers input errors of a create or update with 400 in the shape of the body validation
-// errors and a denied source with 403. It reports whether it answered.
+// errors, a denied source or export with 403, and a failed step with 500 and the words of the step, without its cause.
+// It reports whether it answered.
 func respondInstanceError(c *gin.Context, errs []error) bool {
 	fields := map[string][]string{}
 	for _, err := range errs {
@@ -510,6 +511,19 @@ func respondInstanceError(c *gin.Context, errs []error) bool {
 		if errors.Is(err, service.ErrSourceAccessDenied) {
 			c.Status(http.StatusForbidden)
 			_ = c.Error(errors.New(MessageSourceAccessDenied))
+			return true
+		}
+		if errors.Is(err, service.ErrExportAccessDenied) {
+			c.Status(http.StatusForbidden)
+			_ = c.Error(errors.New(MessageExportAccessDenied))
+			return true
+		}
+	}
+	// the step is written for the caller; its cause stays in the log
+	for _, err := range errs {
+		var failed *service.FailedStep
+		if errors.As(err, &failed) {
+			_ = c.Error(errors.New(failed.Step))
 			return true
 		}
 	}

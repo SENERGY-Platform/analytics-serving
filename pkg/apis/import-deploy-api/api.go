@@ -18,7 +18,8 @@ package import_deploy_api
 
 import (
 	"errors"
-	"strconv"
+	"fmt"
+	"net/http"
 
 	"github.com/parnurzeal/gorequest"
 )
@@ -30,23 +31,22 @@ type ImportDeployApi struct {
 func NewImportDeployApi(url string) *ImportDeployApi {
 	return &ImportDeployApi{url}
 }
+
+// UserHasImportAccess answers false without an error when import-deploy does not show the import to the user,
+// and an error only when it could not be asked.
 func (i *ImportDeployApi) UserHasImportAccess(id string, authorization string) (hasAccess bool, err error) {
-	hasAccess = false
 	request := gorequest.New()
 	request.Get(i.url+"/instances/"+id).Set("Authorization", authorization)
-	resp, body, e := request.End()
-
-	if resp.StatusCode != 200 {
-		err = errors.New("import deploy API - could not get import: " + strconv.Itoa(resp.StatusCode) + " " + body)
-		return
+	resp, body, errs := request.End()
+	if len(errs) > 0 {
+		return false, fmt.Errorf("import-deploy not reachable: %w", errors.Join(errs...))
 	}
-	if len(e) > 0 {
-		err = errors.New("import deploy API - could not get import: an error occurred")
-		return
+	switch resp.StatusCode {
+	case http.StatusOK:
+		return true, nil
+	case http.StatusForbidden, http.StatusNotFound:
+		return false, nil
+	default:
+		return false, fmt.Errorf("import-deploy answered %d: %s", resp.StatusCode, body)
 	}
-	if resp.StatusCode == 200 {
-		hasAccess = true
-		return
-	}
-	return
 }

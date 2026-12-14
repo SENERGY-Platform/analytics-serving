@@ -32,3 +32,27 @@ func (e *InputError) Error() string {
 // ErrSourceAccessDenied is wrapped by errors stating that the user may not read the source of an export; the
 // handlers answer it with 403. A failure to ask the responsible service is never wrapped with it.
 var ErrSourceAccessDenied = errors.New("source access denied")
+
+// ErrExportAccessDenied is wrapped by errors stating that the user may not change an export; the handlers answer it
+// with 403.
+var ErrExportAccessDenied = errors.New("export access denied")
+
+// FailedStep reports which step of creating or updating an export failed, in words the caller may read. The cause can
+// carry addresses or the answers of other services; it stays in the log. The handlers answer it with 500 and Step.
+type FailedStep struct {
+	Step  string
+	Cause error
+}
+
+func (e *FailedStep) Error() string {
+	return e.Step + ": " + e.Cause.Error()
+}
+
+func (e *FailedStep) Unwrap() error {
+	return e.Cause
+}
+
+// joinErrors is errors.Join for functions whose named result shadows the errors package.
+func joinErrors(errs []error) error {
+	return errors.Join(errs...)
+}

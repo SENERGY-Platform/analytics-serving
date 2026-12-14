@@ -29,6 +29,7 @@ import (
 	"reflect"
 	"sort"
 	"strconv"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -597,10 +598,14 @@ func TestPermissionsV2Handling(t *testing.T) {
 				t.Error(err)
 				return
 			}
-			_, err, _ = doReq[lib.Instance](SecondOwnerToken, req)
+			_, err, code := doReq[lib.Instance](SecondOwnerToken, req)
 			if err == nil {
 				t.Error("expect error")
 				return
+			}
+			// SNRGY-3440: a denied update is the caller's to fix, not a server error
+			if code != http.StatusForbidden || !strings.HasSuffix(err.Error(), "no write access to the export") {
+				t.Error(code, err)
 			}
 		})
 

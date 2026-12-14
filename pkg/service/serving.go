@@ -19,6 +19,7 @@ package service
 import (
 	"errors"
 	"fmt"
+	"net/http"
 	"strings"
 	"sync"
 	"time"
@@ -113,7 +114,7 @@ func (f *Serving) CreateInstance(req lib.ServingRequest, userId string, token st
 				RolePermissions:  map[string]permV2Client.PermissionsMap{},
 			})
 		if err != nil {
-			return instance, err
+			return instance, &FailedStep{Step: "could not set the permissions of the export", Cause: err}
 		}
 	}
 
@@ -137,7 +138,7 @@ func (f *Serving) exportDatabaseForRequest(req lib.ServingRequest, userId string
 				return database, &InputError{Field: "ExportDatabaseID", Message: "The field 'ExportDatabaseID' must name an export database the user can access"}
 			}
 		}
-		return database, fmt.Errorf("could not load export database: %w", errors.Join(errs...))
+		return database, &FailedStep{Step: "could not load the export database", Cause: errors.Join(errs...)}
 	}
 	if database.Type == exportDatabaseTypeTimescaleDB {
 		var missing []error
@@ -163,7 +164,7 @@ func (f *Serving) createInstanceForDatabase(id uuid.UUID, appId uuid.UUID, req l
 		return
 	})
 	if err != nil {
-		return
+		return instance, &FailedStep{Step: "could not start the export", Cause: err}
 	} else {
 		db.DB.NewRecord(instance)
 		errs := db.DB.Create(&instance).GetErrors()
@@ -175,7 +176,7 @@ func (f *Serving) createInstanceForDatabase(id uuid.UUID, appId uuid.UUID, req l
 			if err2 != nil {
 				errs = append(errs, err2)
 			}
-			err = errors.New("serving - creating export failed - " + fmt.Sprint(errs))
+			err = &FailedStep{Step: "could not store the export", Cause: errors.New("serving - creating export failed - " + fmt.Sprint(errs))}
 			return
 		}
 		util.Logger.Debug("serving - successfully created export - " + instance.ID.String())
@@ -193,16 +194,16 @@ func (f *Serving) UpdateInstance(id string, userId string, request lib.ServingRe
 	if f.permissionsV2 != nil {
 		access, err, _ = f.permissionsV2.CheckPermission(token, ExportInstancePermissionsTopic, id, permV2Client.Write)
 		if err != nil {
-			return instance, []error{err}
+			return instance, []error{&FailedStep{Step: "could not check the permissions of the export", Cause: err}}
 		}
 		if !access {
-			return instance, []error{fmt.Errorf("access denied")}
+			return instance, []error{fmt.Errorf("access denied: %w", ErrExportAccessDenied)}
 		}
 		query = db.DB.Where("id = ?", id)
 	}
 	errors = query.Preload("Values").Preload("ExportDatabase").First(&instance).GetErrors()
 	if len(errors) > 0 {
-		return
+		return instance, []error{&FailedStep{Step: "could not load the export", Cause: joinErrors(errors)}}
 	}
 	// Checked before the export is deleted, so that a request error leaves it in place.
 	database, err := f.exportDatabaseForRequest(request, userId)
@@ -239,11 +240,11 @@ func (f *Serving) update(id string, userId string, request lib.ServingRequest, i
 		return err
 	})
 	if err != nil {
-		return instance, fmt.Errorf("serving - deleting export for update failed: %w", err)
+		return instance, &FailedStep{Step: "could not stop the export for the update", Cause: err}
 	}
 	instance, err = f.createInstanceForDatabase(uid, appId, request, userId, database)
 	if err != nil {
-		return instance, fmt.Errorf("serving - recreating export for update failed: %w", err)
+		return instance, &FailedStep{Step: "could not start the export again after the update, the previous export is removed", Cause: err}
 	}
 	util.Logger.Debug("serving - successfully updated export - " + instance.ID.String())
 	return instance, nil
@@ -478,41 +479,37 @@ func (f *Serving) CreateFromInstance(instance *lib.Instance) (err error) {
 
 // userHasSourceAccess returns access == false only together with an error. A failed check stays a plain error, only
 // a denial wraps ErrSourceAccessDenied.
+// userHasSourceAccess checks that the user may read the source of an export. A denial wraps ErrSourceAccessDenied, a
+// failure to ask the responsible service is a FailedStep, and an unknown filter type an InputError.
 func (f *Serving) userHasSourceAccess(req lib.ServingRequest, token string) (access bool, err error) {
 	access = false
 	switch req.FilterType {
 	case "deviceId":
-		hasAccess, e, _ := f.permissionsV2.CheckPermission(token, PermV2DeviceTopic, req.Filter, permV2Client.Read)
-		if e != nil {
-			return access, e
+		hasAccess, e, code := f.permissionsV2.CheckPermission(token, PermV2DeviceTopic, req.Filter, permV2Client.Read)
+		// permissions-v2 answers 403 or 404 for a device the user may not see
+		if e != nil && code != http.StatusForbidden && code != http.StatusNotFound {
+			return access, &FailedStep{Step: "could not check the access to the device " + req.Filter, Cause: e}
 		}
-		if !hasAccess {
-			e = fmt.Errorf("serving - user does not have the rights to access the devices: %w", ErrSourceAccessDenied)
-			return access, e
+		if e != nil || !hasAccess {
+			return access, fmt.Errorf("serving - user does not have the rights to access the devices: %w", ErrSourceAccessDenied)
 		}
-		break
 	case "operatorId":
-		hasAccess, e := f.pipelineService.UserHasPipelineAccess(strings.Split(req.Filter, ":")[0], token)
+		pipelineId := strings.Split(req.Filter, ":")[0]
+		hasAccess, e := f.pipelineService.UserHasPipelineAccess(pipelineId, token)
 		if e != nil {
-			e = errors.New("serving - user does not have the rights to access the pipeline: " + strings.Split(req.Filter, ":")[0])
-			return access, e
+			return access, &FailedStep{Step: "could not check the access to the pipeline " + pipelineId, Cause: e}
 		}
 		if !hasAccess {
-			e = fmt.Errorf("serving - user does not have the rights to access the pipeline: %w", ErrSourceAccessDenied)
-			return access, e
+			return access, fmt.Errorf("serving - user does not have the rights to access the pipeline: %w", ErrSourceAccessDenied)
 		}
-		break
 	case "import_id":
 		hasAccess, e := f.importDeployService.UserHasImportAccess(req.Filter, token)
 		if e != nil {
-			e = errors.New("serving - user does not have the rights to access the import: " + req.Filter)
-			return access, e
+			return access, &FailedStep{Step: "could not check the access to the import " + req.Filter, Cause: e}
 		}
 		if !hasAccess {
-			e = fmt.Errorf("serving - user does not have the rights to access the import: %w", ErrSourceAccessDenied)
-			return access, e
+			return access, fmt.Errorf("serving - user does not have the rights to access the import: %w", ErrSourceAccessDenied)
 		}
-		break
 	default:
 		return false, &InputError{Field: "FilterType", Message: "The field 'FilterType' must be one of: deviceId, operatorId, import_id"}
 	}

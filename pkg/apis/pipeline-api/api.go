@@ -19,7 +19,8 @@ package pipeline_api
 import (
 	"encoding/json"
 	"errors"
-	"strconv"
+	"fmt"
+	"net/http"
 
 	"github.com/SENERGY-Platform/analytics-pipeline/lib"
 	"github.com/parnurzeal/gorequest"
@@ -33,27 +34,25 @@ func NewPipelineApi(url string) *PipelineApi {
 	return &PipelineApi{url}
 }
 
+// UserHasPipelineAccess answers false without an error when the registry does not show the pipeline to the user,
+// and an error only when it could not be asked.
 func (p *PipelineApi) UserHasPipelineAccess(id string, authorization string) (hasAccess bool, err error) {
-	hasAccess = false
 	request := gorequest.New()
 	request.Get(p.url+"/pipeline/"+id).Set("Authorization", authorization)
-	resp, body, e := request.End()
-
-	if resp.StatusCode != 200 {
-		err = errors.New("pipeline API - could not get pipeline from pipeline registry: " + strconv.Itoa(resp.StatusCode) + " " + body)
+	resp, body, errs := request.End()
+	if len(errs) > 0 {
+		return false, fmt.Errorf("pipeline registry not reachable: %w", errors.Join(errs...))
 	}
-	if len(e) > 0 {
-		err = errors.New("pipeline API - could not get pipeline from pipeline registry: an error occurred")
-		return
+	switch resp.StatusCode {
+	case http.StatusOK:
+	case http.StatusForbidden, http.StatusNotFound:
+		return false, nil
+	default:
+		return false, fmt.Errorf("pipeline registry answered %d: %s", resp.StatusCode, body)
 	}
 	pipe := lib.Pipeline{}
-	err = json.Unmarshal([]byte(body), &pipe)
-	if err != nil {
-		err = errors.New("pipeline API  - could not parse pipeline: " + err.Error())
-		return
+	if err = json.Unmarshal([]byte(body), &pipe); err != nil {
+		return false, fmt.Errorf("pipeline registry answered a pipeline that could not be parsed: %w", err)
 	}
-	if pipe.Id == id {
-		hasAccess = true
-	}
-	return
+	return pipe.Id == id, nil
 }

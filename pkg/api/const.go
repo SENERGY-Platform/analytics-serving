@@ -30,4 +30,5 @@ const (
 	MessageSomethingWrong     = "something went wrong"
 	MessageParseError         = "failed to parse request"
 	MessageSourceAccessDenied = "no access to the source of the export"
+	MessageExportAccessDenied = "no write access to the export"
 )

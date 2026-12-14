@@ -313,8 +313,18 @@ func TestCallerErrorsOnCreateAndUpdate(t *testing.T) {
 		request := validRequest()
 		request.FilterType, request.Filter = "operatorId", "broken:operator"
 		status, raw := create(t, request)
-		if status != http.StatusInternalServerError {
-			t.Errorf("status %d, body %s, want 500", status, raw)
+		// SNRGY-3440: the caller reads what failed, not the answer of the pipeline registry
+		if status != http.StatusInternalServerError || string(raw) != "could not check the access to the pipeline broken" {
+			t.Errorf("status %d, body %q, want 500 naming the failed check", status, raw)
+		}
+	})
+
+	t.Run("create that fails to store the export", func(t *testing.T) {
+		request := validRequest()
+		request.Name = nameFailingOnStore
+		status, raw := create(t, request)
+		if status != http.StatusInternalServerError || string(raw) != "could not store the export" {
+			t.Errorf("status %d, body %q, want 500 naming the failed step without the database error", status, raw)
 		}
 	})
 
@@ -427,8 +437,9 @@ func TestCallerErrorsOnCreateAndUpdate(t *testing.T) {
 		instance := createdInstance(t, validRequest())
 		request := validRequest()
 		request.Name = nameFailingOnStore
-		if status, raw := update(t, instance.ID.String(), request); status != http.StatusInternalServerError {
-			t.Errorf("status %d, body %s, want 500", status, raw)
+		status, raw := update(t, instance.ID.String(), request)
+		if status != http.StatusInternalServerError || string(raw) != "could not start the export again after the update, the previous export is removed" {
+			t.Errorf("status %d, body %q, want 500 naming the failed step", status, raw)
 		}
 	})
 

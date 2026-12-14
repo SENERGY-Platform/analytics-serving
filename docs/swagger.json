@@ -588,8 +588,17 @@
                             }
                         }
                     },
+                    "403": {
+                        "description": "no access to the source",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
                     "500": {
-                        "description": "Internal Server Error"
+                        "description": "the step that failed, e.g. could not start the export",
+                        "schema": {
+                            "type": "string"
+                        }
                     }
                 }
             }
@@ -687,8 +696,17 @@
                             }
                         }
                     },
+                    "403": {
+                        "description": "no access to the source, or no write access to the export",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
                     "500": {
-                        "description": "Internal Server Error"
+                        "description": "the step that failed, e.g. could not start the export again after the update, the previous export is removed",
+                        "schema": {
+                            "type": "string"
+                        }
                     }
                 }
             },
@@ -968,46 +986,62 @@
             ],
             "properties": {
                 "Description": {
-                    "type": "string"
+                    "type": "string",
+                    "maxLength": 255
                 },
                 "EntityName": {
-                    "type": "string"
+                    "type": "string",
+                    "maxLength": 255
                 },
                 "ExportDatabaseID": {
-                    "type": "string"
+                    "type": "string",
+                    "maxLength": 255
                 },
                 "Filter": {
-                    "type": "string"
+                    "type": "string",
+                    "maxLength": 255
                 },
                 "FilterType": {
-                    "type": "string"
+                    "type": "string",
+                    "enum": [
+                        "deviceId",
+                        "operatorId",
+                        "import_id"
+                    ]
                 },
                 "ForceUpdate": {
                     "type": "boolean"
                 },
                 "Name": {
-                    "type": "string"
+                    "type": "string",
+                    "maxLength": 255
                 },
                 "Offset": {
-                    "type": "string"
+                    "type": "string",
+                    "maxLength": 255
                 },
                 "ServiceName": {
-                    "type": "string"
+                    "type": "string",
+                    "maxLength": 255
                 },
                 "TimePath": {
-                    "type": "string"
+                    "type": "string",
+                    "maxLength": 255
                 },
                 "TimePrecision": {
-                    "type": "string"
+                    "type": "string",
+                    "maxLength": 255
                 },
                 "TimestampFormat": {
-                    "type": "string"
+                    "type": "string",
+                    "maxLength": 255
                 },
                 "TimestampUnique": {
                     "type": "boolean"
                 },
                 "Topic": {
-                    "type": "string"
+                    "type": "string",
+                    "maxLength": 255
                 },
                 "Values": {
                     "type": "array",
@@ -1024,16 +1058,19 @@
             "type": "object",
             "properties": {
                 "Name": {
-                    "type": "string"
+                    "type": "string",
+                    "maxLength": 255
                 },
                 "Path": {
-                    "type": "string"
+                    "type": "string",
+                    "maxLength": 255
                 },
                 "Tag": {
                     "type": "boolean"
                 },
                 "Type": {
-                    "type": "string"
+                    "type": "string",
+                    "maxLength": 255
                 }
             }
         },
