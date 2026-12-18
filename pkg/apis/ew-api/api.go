@@ -61,7 +61,7 @@ func (ew *ExportWorker) CreateInstance(instance *lib.Instance, dataFields string
 	if err != nil {
 		return
 	}
-	genIdentifiers(&filter.Identifiers, instance.FilterType, instance.Filter, instance.Topic)
+	err = genIdentifiers(&filter.Identifiers, instance.FilterType, instance.Filter, instance.Topic)
 	if err != nil {
 		return
 	}

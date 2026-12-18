@@ -105,3 +105,60 @@ func TestConfigReadsPostgresEnv(t *testing.T) {
 		t.Fatalf("postgres config from env: host %q, port %d, db %q, user %q", got.Host, got.Port, got.Database, got.User)
 	}
 }
+
+// SNRGY-2174: a swapped operator filter is rejected unless the deployment asks for the correction.
+func TestConfigSwappedFilterIdHandling(t *testing.T) {
+	cfg, err := New("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.SwappedFilterIdHandling != SwappedFilterIdReject {
+		t.Fatalf("default handling %q, want %q", cfg.SwappedFilterIdHandling, SwappedFilterIdReject)
+	}
+
+	t.Setenv("SWAPPED_FILTER_ID_HANDLING", "correct")
+	cfg, err = New("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.SwappedFilterIdHandling != SwappedFilterIdCorrect {
+		t.Fatalf("handling from env %q, want %q", cfg.SwappedFilterIdHandling, SwappedFilterIdCorrect)
+	}
+}
+
+// A manifest that lists the variable without a value must not stop the service.
+func TestConfigEmptySwappedFilterIdHandlingIsTheDefault(t *testing.T) {
+	t.Setenv("SWAPPED_FILTER_ID_HANDLING", "")
+	cfg, err := New("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.SwappedFilterIdHandling != SwappedFilterIdReject {
+		t.Fatalf("handling %q for an empty value, want %q", cfg.SwappedFilterIdHandling, SwappedFilterIdReject)
+	}
+}
+
+func TestConfigFileSetsSwappedFilterIdHandling(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.json")
+	if err := os.WriteFile(path, []byte(`{"swapped_filter_id_handling": "correct"}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := New(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.SwappedFilterIdHandling != SwappedFilterIdCorrect {
+		t.Fatalf("handling from file %q, want %q", cfg.SwappedFilterIdHandling, SwappedFilterIdCorrect)
+	}
+}
+
+func TestConfigRejectsUnknownSwappedFilterIdHandling(t *testing.T) {
+	for _, value := range []string{"ignore", "Reject", " "} {
+		t.Run(value, func(t *testing.T) {
+			t.Setenv("SWAPPED_FILTER_ID_HANDLING", value)
+			if _, err := New(""); err == nil {
+				t.Errorf("handling %q loaded without an error, want a startup error", value)
+			}
+		})
+	}
+}

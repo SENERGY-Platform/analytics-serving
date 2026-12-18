@@ -16,8 +16,14 @@
 
 package mocks
 
+import "github.com/SENERGY-Platform/analytics-pipeline/lib"
+
 type Pipeline struct{}
 
 func (this Pipeline) UserHasPipelineAccess(id string, authorization string) (bool, error) {
 	return true, nil
+}
+
+func (this Pipeline) GetPipeline(id string, authorization string) (lib.Pipeline, bool, error) {
+	return lib.Pipeline{Id: id}, true, nil
 }

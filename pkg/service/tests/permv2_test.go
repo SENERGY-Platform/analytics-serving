@@ -181,6 +181,7 @@ func TestPermissionsV2Handling(t *testing.T) {
 		permV2,
 		cfg.CleanupConfig.Cron,
 		cleanupWait,
+		cfg.SwappedFilterIdHandling,
 	)
 	if err != nil {
 		t.Error(err)

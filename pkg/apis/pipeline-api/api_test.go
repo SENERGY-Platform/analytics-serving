@@ -66,3 +66,34 @@ func TestUserHasPipelineAccessUnreachable(t *testing.T) {
 		t.Errorf("got %v, %v", hasAccess, err)
 	}
 }
+
+// SNRGY-2174: the check for a swapped filter needs the operators of the pipeline.
+func TestGetPipelineReturnsTheOperators(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/pipeline/pipe-1" || r.Header.Get("Authorization") != "Bearer token" {
+			t.Errorf("unexpected request %s %q", r.URL.Path, r.Header.Get("Authorization"))
+		}
+		_, _ = w.Write([]byte(`{"id":"pipe-1","operators":[{"id":"op-1","operatorId":"image-1"},{"id":"op-2"}]}`))
+	}))
+	defer server.Close()
+
+	pipe, hasAccess, err := NewPipelineApi(server.URL).GetPipeline("pipe-1", "Bearer token")
+	if err != nil || !hasAccess {
+		t.Fatalf("got %v, %v", hasAccess, err)
+	}
+	if len(pipe.Operators) != 2 || pipe.Operators[0].Id != "op-1" || pipe.Operators[1].Id != "op-2" {
+		t.Errorf("operators %+v, want op-1 and op-2", pipe.Operators)
+	}
+}
+
+func TestGetPipelineOfAnotherIdIsNoAccess(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"id":"pipe-2","operators":[{"id":"op-1"}]}`))
+	}))
+	defer server.Close()
+
+	pipe, hasAccess, err := NewPipelineApi(server.URL).GetPipeline("pipe-1", "Bearer token")
+	if err != nil || hasAccess || len(pipe.Operators) != 0 {
+		t.Errorf("got %+v, %v, %v; want no pipeline, no access, no error", pipe, hasAccess, err)
+	}
+}

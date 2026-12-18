@@ -29,6 +29,7 @@ import (
 	"sync/atomic"
 	"testing"
 
+	pipelineLib "github.com/SENERGY-Platform/analytics-pipeline/lib"
 	"github.com/SENERGY-Platform/analytics-serving/lib"
 	"github.com/SENERGY-Platform/analytics-serving/pkg/api"
 	"github.com/SENERGY-Platform/analytics-serving/pkg/config"
@@ -65,17 +66,26 @@ func (d *countingDriver) DeleteInstance(instance *lib.Instance) error {
 	return d.Driver.DeleteInstance(instance)
 }
 
-// pipelineStub grants every pipeline except "denied" (no access) and "broken" (the check itself fails).
+// pipelineStub grants every pipeline except "denied" (no access) and "broken" (the check itself fails). Ids starting
+// with "operator" name no pipeline; every pipeline has the operator "operator".
 type pipelineStub struct{}
 
 func (pipelineStub) UserHasPipelineAccess(id string, _ string) (bool, error) {
-	switch id {
-	case "denied":
+	switch {
+	case id == "denied", strings.HasPrefix(id, "operator"):
 		return false, nil
-	case "broken":
+	case id == "broken":
 		return false, errors.New("pipeline registry unavailable")
 	}
 	return true, nil
+}
+
+func (p pipelineStub) GetPipeline(id string, token string) (pipelineLib.Pipeline, bool, error) {
+	hasAccess, err := p.UserHasPipelineAccess(id, token)
+	if !hasAccess {
+		return pipelineLib.Pipeline{}, false, err
+	}
+	return pipelineLib.Pipeline{Id: id, Operators: []pipelineLib.Operator{{Id: "operator"}}}, true, nil
 }
 
 const messageSourceAccessDenied = "no access to the source of the export"
@@ -122,15 +132,22 @@ func TestCallerErrorsOnCreateAndUpdate(t *testing.T) {
 		perm     client.Client               = permV2
 		influx   service.Influx              = mocks.Influx{}
 	)
-	router, err := api.CreateServer(&config.Config{Driver: "mock", CleanupConfig: config.CleanupConfig{WaitDuration: "1s"}},
-		&drv, &pipeline, &imports, &perm, &influx)
-	if err != nil {
-		t.Fatal(err)
+	newServer := func(t *testing.T, swappedFilterIdHandling string) *httptest.Server {
+		t.Helper()
+		router, err := api.CreateServer(&config.Config{Driver: "mock", CleanupConfig: config.CleanupConfig{WaitDuration: "1s"}, SwappedFilterIdHandling: swappedFilterIdHandling},
+			&drv, &pipeline, &imports, &perm, &influx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return httptest.NewServer(router)
 	}
-	server := httptest.NewServer(router)
+	server := newServer(t, config.SwappedFilterIdReject)
 	defer server.Close()
+	// correctingServer shares the database with server, but corrects swapped operator filters.
+	correctingServer := newServer(t, config.SwappedFilterIdCorrect)
+	defer correctingServer.Close()
 
-	send := func(t *testing.T, method string, path string, token string, body any) (int, []byte) {
+	sendTo := func(t *testing.T, server *httptest.Server, method string, path string, token string, body any) (int, []byte) {
 		t.Helper()
 		payload, err := json.Marshal(body)
 		if err != nil {
@@ -152,6 +169,10 @@ func TestCallerErrorsOnCreateAndUpdate(t *testing.T) {
 			t.Fatal(err)
 		}
 		return resp.StatusCode, raw
+	}
+	send := func(t *testing.T, method string, path string, token string, body any) (int, []byte) {
+		t.Helper()
+		return sendTo(t, server, method, path, token, body)
 	}
 
 	createDatabase := func(t *testing.T, token string, dbType string, public bool) lib.ExportDatabase {
@@ -319,6 +340,60 @@ func TestCallerErrorsOnCreateAndUpdate(t *testing.T) {
 		}
 	})
 
+	// SNRGY-2174: before, a filter without the operator part passed the check and made the export worker panic.
+	t.Run("operator filter without operator id", func(t *testing.T) {
+		before := current(t)
+		request := validRequest()
+		request.FilterType, request.Filter = "operatorId", "pipeline"
+		status, raw := create(t, request)
+		assertFields(t, validationErrors(t, status, raw), "Filter")
+		assertUnchanged(t, before)
+	})
+
+	// SNRGY-2174: the probe for swapped parts only explains a denial; when it fails, the denial stands.
+	t.Run("failing swap probe keeps the denial", func(t *testing.T) {
+		before := current(t)
+		request := validRequest()
+		request.FilterType, request.Filter = "operatorId", "denied:broken"
+		status, raw := create(t, request)
+		assertForbidden(t, status, raw)
+		assertUnchanged(t, before)
+	})
+
+	t.Run("swapped operator filter is rejected", func(t *testing.T) {
+		before := current(t)
+		request := validRequest()
+		request.FilterType, request.Filter = "operatorId", "operator:pipeline"
+		status, raw := create(t, request)
+		errs := validationErrors(t, status, raw)
+		assertFields(t, errs, "Filter")
+		want := `Filter "operator:pipeline" looks like "<operator id>:<pipeline id>"; this field expects "<pipeline id>:<operator id>"`
+		if len(errs["Filter"]) != 1 || errs["Filter"][0] != want {
+			t.Errorf("validation errors %v, want %q", errs, want)
+		}
+		assertUnchanged(t, before)
+	})
+
+	t.Run("swapped operator filter is stored corrected", func(t *testing.T) {
+		request := validRequest()
+		request.FilterType, request.Filter = "operatorId", "operator:pipeline"
+		status, raw := sendTo(t, correctingServer, http.MethodPost, "/instance", TestToken, request)
+		if status != http.StatusCreated {
+			t.Fatalf("status %d, body %s, want 201", status, raw)
+		}
+		var instance lib.Instance
+		if err := json.Unmarshal(raw, &instance); err != nil {
+			t.Fatal(err)
+		}
+		var stored lib.Instance
+		if errs := db.DB.Where("id = ?", instance.ID.String()).First(&stored).GetErrors(); len(errs) > 0 {
+			t.Fatal(errs)
+		}
+		if instance.Filter != "pipeline:operator" || stored.Filter != "pipeline:operator" {
+			t.Errorf("answered filter %q, stored filter %q, want the corrected pipeline:operator", instance.Filter, stored.Filter)
+		}
+	})
+
 	t.Run("create that fails to store the export", func(t *testing.T) {
 		request := validRequest()
 		request.Name = nameFailingOnStore
@@ -461,6 +536,34 @@ func TestCallerErrorsOnCreateAndUpdate(t *testing.T) {
 		want.deleted++
 		if got := current(t); got != want {
 			t.Errorf("state %+v, want %+v: one delete and one create", got, want)
+		}
+	})
+
+	t.Run("update with a swapped operator filter is stored corrected", func(t *testing.T) {
+		instance := createdInstance(t, validRequest())
+		request := validRequest()
+		request.FilterType, request.Filter = "operatorId", "operator:pipeline"
+		status, raw := sendTo(t, correctingServer, http.MethodPut, "/instance/"+instance.ID.String(), TestToken, request)
+		if status != http.StatusOK {
+			t.Fatalf("status %d, body %s, want 200", status, raw)
+		}
+		if after := stored(t, instance.ID.String()); after.FilterType != "operatorId" || after.Filter != "pipeline:operator" {
+			t.Errorf("stored filter %s %q, want operatorId with the corrected pipeline:operator", after.FilterType, after.Filter)
+		}
+	})
+
+	// A filter with more than two parts was accepted before SNRGY-2174; an export holding one must stay updatable.
+	t.Run("update of an operator filter with more than two parts", func(t *testing.T) {
+		request := validRequest()
+		request.FilterType, request.Filter = "operatorId", "pipeline:operator:x"
+		instance := createdInstance(t, request)
+		request.Name = "renamed"
+		status, raw := update(t, instance.ID.String(), request)
+		if status != http.StatusOK {
+			t.Fatalf("status %d, body %s, want 200", status, raw)
+		}
+		if after := stored(t, instance.ID.String()); after.Filter != "pipeline:operator:x" || after.Name != "renamed" {
+			t.Errorf("stored export %q %q, want the unchanged filter and the new name", after.Filter, after.Name)
 		}
 	})
 

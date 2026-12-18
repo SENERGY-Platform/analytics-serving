@@ -17,6 +17,8 @@
 package config
 
 import (
+	"fmt"
+
 	sb_config_hdl "github.com/SENERGY-Platform/go-service-base/config-hdl"
 	sb_config_types "github.com/SENERGY-Platform/go-service-base/config-hdl/types"
 )
@@ -71,7 +73,18 @@ type Config struct {
 	CleanupConfig          CleanupConfig  `json:"cleanup_config" env_var:"CLEANUP_CONFIG"`
 	InfluxConfig           InfluxConfig   `json:"influx_config" env_var:"INFLUX_CONFIG"`
 	ApiDocsProviderBaseUrl string         `json:"api_docs_provider_base_url" env_var:"API_DOCS_PROVIDER_BASE_URL"`
+	// SwappedFilterIdHandling decides what happens to an operatorId Filter sent as <operator id>:<pipeline id>, the
+	// order analytics-flow-engine uses: SwappedFilterIdReject or SwappedFilterIdCorrect.
+	SwappedFilterIdHandling string `json:"swapped_filter_id_handling" env_var:"SWAPPED_FILTER_ID_HANDLING"`
 }
+
+// Values of Config.SwappedFilterIdHandling.
+const (
+	// SwappedFilterIdReject answers a swapped filter with 400.
+	SwappedFilterIdReject = "reject"
+	// SwappedFilterIdCorrect swaps the parts back and creates the export with the corrected filter.
+	SwappedFilterIdCorrect = "correct"
+)
 
 func New(path string) (*Config, error) {
 	cfg := Config{
@@ -105,8 +118,20 @@ func New(path string) (*Config, error) {
 			WaitDuration: "10s",
 			Cron:         "0 1 * * *",
 		},
-		ApiDocsProviderBaseUrl: "",
+		ApiDocsProviderBaseUrl:  "",
+		SwappedFilterIdHandling: SwappedFilterIdReject,
 	}
 	err := sb_config_hdl.Load(&cfg, nil, envTypeParser, nil, path)
-	return &cfg, err
+	if err != nil {
+		return &cfg, err
+	}
+	switch cfg.SwappedFilterIdHandling {
+	case "":
+		// an empty value in the env or the file means the default
+		cfg.SwappedFilterIdHandling = SwappedFilterIdReject
+	case SwappedFilterIdReject, SwappedFilterIdCorrect:
+	default:
+		return &cfg, fmt.Errorf("swapped_filter_id_handling must be %q or %q, got %q", SwappedFilterIdReject, SwappedFilterIdCorrect, cfg.SwappedFilterIdHandling)
+	}
+	return &cfg, nil
 }

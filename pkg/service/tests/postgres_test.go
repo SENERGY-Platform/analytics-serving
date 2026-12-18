@@ -173,7 +173,7 @@ func TestSearchIgnoresCase(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	serving, err := service.NewServing(mocks.Driver{}, mocks.Influx{}, mocks.Pipeline{}, mocks.Imports{}, "", permV2, "", time.Second)
+	serving, err := service.NewServing(mocks.Driver{}, mocks.Influx{}, mocks.Pipeline{}, mocks.Imports{}, "", permV2, "", time.Second, config.SwappedFilterIdReject)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -311,7 +311,7 @@ func TestCleanupKeepsPermissionsOfEmptyDatabase(t *testing.T) {
 	}
 
 	// NewServing runs the startup cleanup; the second call is what the cron job runs.
-	serving, err := service.NewServing(mocks.Driver{}, mocks.Influx{}, mocks.Pipeline{}, mocks.Imports{}, "", permV2, "", time.Millisecond)
+	serving, err := service.NewServing(mocks.Driver{}, mocks.Influx{}, mocks.Pipeline{}, mocks.Imports{}, "", permV2, "", time.Millisecond, config.SwappedFilterIdReject)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -357,7 +357,7 @@ func TestPagingIsStable(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	serving, err := service.NewServing(mocks.Driver{}, mocks.Influx{}, mocks.Pipeline{}, mocks.Imports{}, "", nil, "", time.Millisecond)
+	serving, err := service.NewServing(mocks.Driver{}, mocks.Influx{}, mocks.Pipeline{}, mocks.Imports{}, "", nil, "", time.Millisecond, config.SwappedFilterIdReject)
 	if err != nil {
 		t.Fatal(err)
 	}

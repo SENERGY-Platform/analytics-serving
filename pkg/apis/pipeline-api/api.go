@@ -37,22 +37,31 @@ func NewPipelineApi(url string) *PipelineApi {
 // UserHasPipelineAccess answers false without an error when the registry does not show the pipeline to the user,
 // and an error only when it could not be asked.
 func (p *PipelineApi) UserHasPipelineAccess(id string, authorization string) (hasAccess bool, err error) {
+	_, hasAccess, err = p.GetPipeline(id, authorization)
+	return
+}
+
+// GetPipeline loads the pipeline with its operators as the user sees it. Like UserHasPipelineAccess it answers
+// hasAccess false without an error when the registry does not show the pipeline to the user.
+func (p *PipelineApi) GetPipeline(id string, authorization string) (pipe lib.Pipeline, hasAccess bool, err error) {
 	request := gorequest.New()
 	request.Get(p.url+"/pipeline/"+id).Set("Authorization", authorization)
 	resp, body, errs := request.End()
 	if len(errs) > 0 {
-		return false, fmt.Errorf("pipeline registry not reachable: %w", errors.Join(errs...))
+		return pipe, false, fmt.Errorf("pipeline registry not reachable: %w", errors.Join(errs...))
 	}
 	switch resp.StatusCode {
 	case http.StatusOK:
 	case http.StatusForbidden, http.StatusNotFound:
-		return false, nil
+		return pipe, false, nil
 	default:
-		return false, fmt.Errorf("pipeline registry answered %d: %s", resp.StatusCode, body)
+		return pipe, false, fmt.Errorf("pipeline registry answered %d: %s", resp.StatusCode, body)
 	}
-	pipe := lib.Pipeline{}
 	if err = json.Unmarshal([]byte(body), &pipe); err != nil {
-		return false, fmt.Errorf("pipeline registry answered a pipeline that could not be parsed: %w", err)
+		return lib.Pipeline{}, false, fmt.Errorf("pipeline registry answered a pipeline that could not be parsed: %w", err)
 	}
-	return pipe.Id == id, nil
+	if pipe.Id != id {
+		return lib.Pipeline{}, false, nil
+	}
+	return pipe, true, nil
 }

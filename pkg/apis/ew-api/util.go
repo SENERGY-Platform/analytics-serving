@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 
 	"github.com/SENERGY-Platform/analytics-serving/pkg/service"
@@ -14,7 +15,9 @@ import (
 )
 
 const (
-	TypeDevice       = "deviceId"
+	TypeDevice = "deviceId"
+	// TypeAnalytics filters by the output of an analytics operator. Its filter is <pipeline id>:<operator id>;
+	// analytics-flow-engine writes the opposite order <operator id>:<pipeline id> in its pipeline request.
 	TypeAnalytics    = "operatorId"
 	TypeImport       = "import_id"
 	MappingData      = ":data"
@@ -35,18 +38,26 @@ func addIdentifier(identifiers *[]Identifier, key string, value string) {
 	})
 }
 
-func genIdentifiers(identifiers *[]Identifier, filterType string, filter string, topic string) {
+// genIdentifiers adds the identifiers the export worker matches messages against. For TypeAnalytics the first part
+// of the filter becomes pipeline_id and the second operator_id, further parts are ignored; a filter in the wrong
+// order matches no message. A filter with fewer than two parts is an error, since a stored export may predate the
+// check of the request.
+func genIdentifiers(identifiers *[]Identifier, filterType string, filter string, topic string) error {
 	switch filterType {
 	case TypeDevice:
 		addIdentifier(identifiers, IdentKeyDevice, filter)
 		addIdentifier(identifiers, IdentKeyService, strings.ReplaceAll(topic, "_", ":"))
 	case TypeAnalytics:
 		values := strings.Split(filter, ":")
+		if len(values) < 2 {
+			return fmt.Errorf("filter %q of type %s is not <pipeline id>:<operator id>", filter, filterType)
+		}
 		addIdentifier(identifiers, IdentKeyPipeline, values[0])
 		addIdentifier(identifiers, IdentKeyOperator, values[1])
 	case TypeImport:
 		addIdentifier(identifiers, IdentKeyImport, filter)
 	}
+	return nil
 }
 
 func genFieldsMap(fieldsMap *map[string]string, fields *string) (err error) {

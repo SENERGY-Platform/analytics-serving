@@ -23,7 +23,11 @@ type Response struct {
 // ServingRequest limits every stored string to its varchar(255) column; max counts runes, as PostgreSQL counts
 // characters.
 type ServingRequest struct {
-	FilterType       string                `json:"FilterType,omitempty" validate:"required,oneof=deviceId operatorId import_id"`
+	FilterType string `json:"FilterType,omitempty" validate:"required,oneof=deviceId operatorId import_id"`
+	// Filter names the source the FilterType selects: for deviceId the device id, for import_id the import id, for
+	// operatorId the output of an analytics operator as <pipeline id>:<operator id>, the operator id being the id of
+	// the operator within the pipeline. analytics-flow-engine uses the opposite order <operator id>:<pipeline id> in
+	// the filterIds of its pipeline request.
 	Filter           string                `json:"Filter,omitempty" validate:"required,max=255"`
 	Name             string                `json:"Name,omitempty" validate:"required,max=255"`
 	EntityName       string                `json:"EntityName,omitempty" validate:"required,max=255"`

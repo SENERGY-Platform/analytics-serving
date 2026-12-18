@@ -25,6 +25,7 @@ import (
 	"time"
 
 	"github.com/SENERGY-Platform/analytics-serving/lib"
+	"github.com/SENERGY-Platform/analytics-serving/pkg/config"
 	"github.com/SENERGY-Platform/analytics-serving/pkg/db"
 	"github.com/SENERGY-Platform/analytics-serving/pkg/util"
 	permV2Client "github.com/SENERGY-Platform/permissions-v2/pkg/client"
@@ -42,6 +43,8 @@ type Serving struct {
 	exportDatabaseIdPrefix string
 	permissionsV2          permV2Client.Client
 	permMux                sync.RWMutex
+	// swappedFilterIdHandling is config.SwappedFilterIdReject or config.SwappedFilterIdCorrect.
+	swappedFilterIdHandling string
 }
 
 func NewServing(driver Driver,
@@ -51,7 +54,13 @@ func NewServing(driver Driver,
 	exportDatabaseIdPrefix string,
 	permissionsV2 permV2Client.Client,
 	cleanupChron string,
-	cleanupRecheckWait time.Duration) (*Serving, error) {
+	cleanupRecheckWait time.Duration,
+	swappedFilterIdHandling string) (*Serving, error) {
+	switch swappedFilterIdHandling {
+	case config.SwappedFilterIdReject, config.SwappedFilterIdCorrect:
+	default:
+		return nil, fmt.Errorf("unknown swapped filter id handling %q", swappedFilterIdHandling)
+	}
 	if permissionsV2 != nil {
 		_, err, _ := permissionsV2.SetTopic(permV2Client.InternalAdminToken, permV2Client.Topic{
 			Id: ExportInstancePermissionsTopic,
@@ -61,12 +70,13 @@ func NewServing(driver Driver,
 		}
 	}
 	result := &Serving{
-		driver:                 driver,
-		influx:                 influx,
-		pipelineService:        pipelineService,
-		importDeployService:    importDeployService,
-		exportDatabaseIdPrefix: exportDatabaseIdPrefix,
-		permissionsV2:          permissionsV2,
+		driver:                  driver,
+		influx:                  influx,
+		pipelineService:         pipelineService,
+		importDeployService:     importDeployService,
+		exportDatabaseIdPrefix:  exportDatabaseIdPrefix,
+		permissionsV2:           permissionsV2,
+		swappedFilterIdHandling: swappedFilterIdHandling,
 	}
 	err := result.ExportInstanceCleanup(cleanupRecheckWait)
 	if err != nil {
@@ -89,7 +99,7 @@ func NewServing(driver Driver,
 }
 
 func (f *Serving) CreateInstance(req lib.ServingRequest, userId string, token string) (instance lib.Instance, err error) {
-	access, err := f.userHasSourceAccess(req, token)
+	access, err := f.userHasSourceAccess(&req, token)
 	if !access {
 		return
 	}
@@ -185,7 +195,7 @@ func (f *Serving) createInstanceForDatabase(id uuid.UUID, appId uuid.UUID, req l
 }
 
 func (f *Serving) UpdateInstance(id string, userId string, request lib.ServingRequest, token string) (instance lib.Instance, errors []error) {
-	access, err := f.userHasSourceAccess(request, token)
+	access, err := f.userHasSourceAccess(&request, token)
 	if !access {
 		errors = append(errors, err)
 		return
@@ -480,8 +490,9 @@ func (f *Serving) CreateFromInstance(instance *lib.Instance) (err error) {
 // userHasSourceAccess returns access == false only together with an error. A failed check stays a plain error, only
 // a denial wraps ErrSourceAccessDenied.
 // userHasSourceAccess checks that the user may read the source of an export. A denial wraps ErrSourceAccessDenied, a
-// failure to ask the responsible service is a FailedStep, and an unknown filter type an InputError.
-func (f *Serving) userHasSourceAccess(req lib.ServingRequest, token string) (access bool, err error) {
+// failure to ask the responsible service is a FailedStep, and an unknown filter type or a malformed or swapped
+// operatorId filter an InputError. It may correct req.Filter, see operatorFilterAccess.
+func (f *Serving) userHasSourceAccess(req *lib.ServingRequest, token string) (access bool, err error) {
 	access = false
 	switch req.FilterType {
 	case "deviceId":
@@ -494,13 +505,8 @@ func (f *Serving) userHasSourceAccess(req lib.ServingRequest, token string) (acc
 			return access, fmt.Errorf("serving - user does not have the rights to access the devices: %w", ErrSourceAccessDenied)
 		}
 	case "operatorId":
-		pipelineId := strings.Split(req.Filter, ":")[0]
-		hasAccess, e := f.pipelineService.UserHasPipelineAccess(pipelineId, token)
-		if e != nil {
-			return access, &FailedStep{Step: "could not check the access to the pipeline " + pipelineId, Cause: e}
-		}
-		if !hasAccess {
-			return access, fmt.Errorf("serving - user does not have the rights to access the pipeline: %w", ErrSourceAccessDenied)
+		if hasAccess, e := f.operatorFilterAccess(req, token); !hasAccess {
+			return access, e
 		}
 	case "import_id":
 		hasAccess, e := f.importDeployService.UserHasImportAccess(req.Filter, token)

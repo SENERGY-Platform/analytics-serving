@@ -82,7 +82,7 @@ func TestDeleteInstancesForUser(t *testing.T) {
 
 	newServing := func(t *testing.T, driver service.Driver) *service.Serving {
 		t.Helper()
-		serving, err := service.NewServing(driver, mocks.Influx{}, mocks.Pipeline{}, mocks.Imports{}, "", permV2, "", time.Second)
+		serving, err := service.NewServing(driver, mocks.Influx{}, mocks.Pipeline{}, mocks.Imports{}, "", permV2, "", time.Second, config.SwappedFilterIdReject)
 		if err != nil {
 			t.Fatal(err)
 		}

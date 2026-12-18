@@ -59,6 +59,7 @@ func CreateServer(cfg *config.Config,
 		*permV2,
 		cfg.CleanupConfig.Cron,
 		cleanupWait,
+		cfg.SwappedFilterIdHandling,
 	)
 	if err != nil {
 		return

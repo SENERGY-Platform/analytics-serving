@@ -16,7 +16,10 @@
 
 package service
 
-import "github.com/SENERGY-Platform/analytics-serving/lib"
+import (
+	pipelineLib "github.com/SENERGY-Platform/analytics-pipeline/lib"
+	"github.com/SENERGY-Platform/analytics-serving/lib"
+)
 
 type Driver interface {
 	CreateInstance(instance *lib.Instance, dataFields string, tagFields string) (serviceId string, err error)
@@ -25,6 +28,8 @@ type Driver interface {
 
 type PipelineApiService interface {
 	UserHasPipelineAccess(id string, authorization string) (bool, error)
+	// GetPipeline answers hasAccess false without an error when the user may not see the pipeline.
+	GetPipeline(id string, authorization string) (pipeline pipelineLib.Pipeline, hasAccess bool, err error)
 }
 
 type ImportDeployService interface {

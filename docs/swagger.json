@@ -998,6 +998,7 @@
                     "maxLength": 255
                 },
                 "Filter": {
+                    "description": "Filter names the source the FilterType selects: for deviceId the device id, for import_id the import id, for\noperatorId the output of an analytics operator as \u003cpipeline id\u003e:\u003coperator id\u003e, the operator id being the id of\nthe operator within the pipeline. analytics-flow-engine uses the opposite order \u003coperator id\u003e:\u003cpipeline id\u003e in\nthe filterIds of its pipeline request.",
                     "type": "string",
                     "maxLength": 255
                 },
